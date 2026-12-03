@@ -1,11 +1,11 @@
-# template-pkg
+# rapid-sheets
 
-[![npm](https://img.shields.io/npm/v/template-pkg)](https://www.npmjs.com/package/template-pkg)
-[![CI](https://github.com/imnitish-dev/template-pkg/actions/workflows/ci.yml/badge.svg)](https://github.com/imnitish-dev/template-pkg/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/rapid-sheets)](https://www.npmjs.com/package/rapid-sheets)
+[![CI](https://github.com/imnitish-dev/rapid-sheets/actions/workflows/ci.yml/badge.svg)](https://github.com/imnitish-dev/rapid-sheets/actions/workflows/ci.yml)
 [![runtime deps: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen)](package.json)
-[![license: MIT](https://img.shields.io/npm/l/template-pkg)](LICENSE)
+[![license: MIT](https://img.shields.io/npm/l/rapid-sheets)](LICENSE)
 
-> TEMPLATE_DESCRIPTION
+> Fast, safe spreadsheets for JavaScript: read XLSX, XLS, ODS and CSV, write XLSX. Rust core, works in Node, browsers and edge.
 
 - **Plug and play.** Install, import, done. No `init()`, no bundler plugin, no config.
 - **Fast.** Rust core. See [benchmarks](#benchmarks).
@@ -15,21 +15,21 @@
 ## Install
 
 ```sh
-npm install template-pkg
-yarn add template-pkg
-pnpm add template-pkg
-bun add template-pkg
+npm install rapid-sheets
+yarn add rapid-sheets
+pnpm add rapid-sheets
+bun add rapid-sheets
 ```
 
 ## Usage
 
 ```js
-import { greet } from 'template-pkg';
+import { greet } from 'rapid-sheets';
 
 greet('you'); //=> 'Hello, you!'
 ```
 
-CommonJS works too: `const { greet } = require('template-pkg')`.
+CommonJS works too: `const { greet } = require('rapid-sheets')`.
 
 ## API
 

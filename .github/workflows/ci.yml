@@ -89,8 +89,8 @@ jobs:
         with:
           name: wasm
           path: |
-            wasm/template_pkg.js
-            wasm/template_pkg_bg.wasm
+            wasm/rapid_sheets.js
+            wasm/rapid_sheets_bg.wasm
           if-no-files-found: error
 
   test:
@@ -118,9 +118,9 @@ jobs:
         with: { path: wasm, name: wasm }
       - run: npm ci
       - run: npm test
-        env: { TEMPLATE_PKG_EXPECT: native }
+        env: { RAPID_SHEETS_EXPECT: native }
       - run: npm test
-        env: { TEMPLATE_PKG_FORCE_WASM: '1', TEMPLATE_PKG_EXPECT: wasm }
+        env: { RAPID_SHEETS_FORCE_WASM: '1', RAPID_SHEETS_EXPECT: wasm }
 
   test-musl:
     name: Test Alpine (musl)
@@ -136,7 +136,7 @@ jobs:
         with: { path: wasm, name: wasm }
       - run: npm ci
       - run: npm test
-        env: { TEMPLATE_PKG_EXPECT: native }
+        env: { RAPID_SHEETS_EXPECT: native }
 
   test-bun:
     name: Test Bun
@@ -150,7 +150,7 @@ jobs:
         with: { path: native, pattern: native-*, merge-multiple: true }
       - uses: actions/download-artifact@v8
         with: { path: wasm, name: wasm }
-      - run: bun -e "const m = await import('template-pkg'); if (m.backend !== 'native') process.exit(1); console.log('bun ok', m.backend)"
+      - run: bun -e "const m = await import('rapid-sheets'); if (m.backend !== 'native') process.exit(1); console.log('bun ok', m.backend)"
 
   pack:
     name: npm pack
@@ -169,8 +169,8 @@ jobs:
         with: { tool: cargo-about }
       - name: Third-party notices for the Rust code inside the binaries
         run: cargo about generate --features napi,wasm about.hbs > THIRD-PARTY-LICENSES.md
-      - run: ls native wasm && npm pack && tar -tzf template-pkg-*.tgz
+      - run: ls native wasm && npm pack && tar -tzf rapid-sheets-*.tgz
       - uses: actions/upload-artifact@v7
         with:
-          name: template-pkg-tarball
-          path: template-pkg-*.tgz
+          name: rapid-sheets-tarball
+          path: rapid-sheets-*.tgz

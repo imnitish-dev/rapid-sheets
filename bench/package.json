@@ -1,8 +1,8 @@
 {
-  "name": "template-pkg-bench",
+  "name": "rapid-sheets-bench",
   "private": true,
   "type": "module",
   "dependencies": {
-    "template-pkg": "file:.."
+    "rapid-sheets": "file:.."
   }
 }
