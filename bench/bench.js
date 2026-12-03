@@ -1,15 +1,16 @@
-// Run: npm run build && cd bench && npm install && node bench.js
-// Compare against the libraries people actually use, on real inputs. Report ms per call.
-import { greet } from 'rapid-sheets';
-
-export function bench(fn, input, ms = 1500) {
-  for (let i = 0; i < 5; i++) fn(input); // warm up
-  let n = 0;
-  const start = performance.now();
-  while (performance.now() - start < ms) { fn(input); n++; }
-  return (performance.now() - start) / n;
+// Run: npm run build && cd bench && npm install && node make-data.mjs && node bench.js
+// Every library runs in its own process: median of 3 runs after a warm-up; peak memory above baseline.
+import { execFileSync } from 'node:child_process';
+import { TASKS } from './tasks.mjs';
+for (const [task, libs] of Object.entries(TASKS)) {
+  console.log(`\n### ${task}\n\n| Library | Time | Peak memory |\n|---|---|---|`);
+  const res = {};
+  for (const lib of Object.keys(libs).filter((k) => k !== 'input')) {
+    try { res[lib] = JSON.parse(execFileSync(process.execPath, ['run.mjs', task, lib], { cwd: import.meta.dirname, encoding: 'utf8', maxBuffer: 1e8 }).trim().split('\n').pop()); }
+    catch (e) { res[lib] = { error: e.message.split('\n')[0] }; }
+  }
+  const ours = res['rapid-sheets'].ms;
+  for (const [lib, r] of Object.entries(res)) {
+    console.log(r.error ? `| ${lib} | failed: ${r.error} | |` : `| ${lib} | ${Math.round(r.ms).toLocaleString('en')} ms${lib === 'rapid-sheets' ? '' : ` (${(r.ms / ours).toFixed(1)}× slower)`} | ${Math.round(r.peakMB)} MB |`);
+  }
 }
-
-const rows = { 'rapid-sheets': (s) => greet(s), 'plain JS': (s) => `Hello, ${s}!` };
-console.log('| Library | ms per call |\n|---|---|');
-for (const [lib, fn] of Object.entries(rows)) console.log(`| ${lib} | ${bench(fn, 'you').toFixed(5)} |`);

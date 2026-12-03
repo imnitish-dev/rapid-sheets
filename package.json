@@ -1,7 +1,7 @@
 {
   "name": "rapid-sheets",
   "version": "0.0.0",
-  "description": "Fast, safe spreadsheets for JavaScript: read XLSX, XLS, ODS and CSV, write XLSX. Rust core, works in Node, browsers and edge.",
+  "description": "Read and write spreadsheets fast: XLSX, XLSM, XLSB, XLS, ODS and CSV in, XLSX and CSV out. Rust core, works in Node, Bun, browsers and edge. Faster replacement for xlsx and exceljs.",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -59,9 +59,20 @@
     "THIRD-PARTY-LICENSES.md"
   ],
   "keywords": [
-    "rust",
+    "xlsx",
+    "excel",
+    "spreadsheet",
+    "xls",
+    "ods",
+    "csv",
+    "read",
+    "write",
+    "exceljs",
+    "sheetjs",
+    "calamine",
+    "native",
     "wasm",
-    "napi"
+    "rust"
   ],
   "napi": {
     "binaryName": "rapid-sheets",
