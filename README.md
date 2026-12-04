@@ -64,10 +64,11 @@ Cells come back as:
 | Empty | `null` |
 | Dates and times | `Date`, in UTC (spreadsheets store no time zone) |
 | Durations (`[h]:mm`) | `number` of days |
+| Date-formatted numbers Excel can't show as a date (negative, past 9999) | the `number` |
 | Formulas | the result Excel saved with the file |
 | Errors | their text: `'#DIV/0!'`, `'#N/A'`… |
 
-Row 0 is the sheet's row 1 and column 0 is column A, even when the data starts further in. Chart and macro sheets read as empty. CSV fields that are plain numbers become numbers; anything else stays text (so `007`, `1,000` and whole numbers too long to hold exactly, like 19-digit IDs, are kept as written).
+Row 0 is the sheet's row 1 and column 0 is column A, even when the data starts further in, and blank CSV lines are empty rows. Chart sheets read as empty; macro sheets give their cells' saved values. CSV fields that are plain numbers become numbers; anything else stays text (so `007`, `1,000` and whole numbers too long to hold exactly, like 19-digit IDs, are kept as written).
 
 `sheetNames(input)` → sheet names in workbook order, without reading any cells.
 

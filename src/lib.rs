@@ -52,8 +52,18 @@ fn open(input: &[u8]) -> Result<Book> {
         // Open XLS directly so its real error surfaces (auto-detection only says "cannot detect").
         let xls =
             |b: Vec<u8>| calamine::open_workbook_from_rs::<calamine::Xls<_>, _>(Cursor::new(b));
+        // A password-protected XLSX/XLSB is a compound file too (an encrypted package inside).
+        let encrypted = || {
+            matches!(
+                calamine::open_workbook_from_rs::<calamine::Xlsx<_>, _>(Cursor::new(input)),
+                Err(calamine::XlsxError::Password)
+            )
+        };
         return match xls(input.to_vec()) {
             Ok(x) => Ok(Book::Sheets(calamine::Sheets::Xls(x))),
+            Err(_) if encrypted() => {
+                Err("invalid spreadsheet: Workbook is password protected".into())
+            }
             Err(e) => match cfb_padded(input) {
                 Some(p) => xls(p)
                     .map(|x| Book::Sheets(calamine::Sheets::Xls(x)))
@@ -64,7 +74,32 @@ fn open(input: &[u8]) -> Result<Book> {
     }
     calamine::open_workbook_auto_from_rs(Cursor::new(input.to_vec()))
         .map(Book::Sheets)
-        .map_err(|e| format!("invalid spreadsheet: {e}"))
+        .map_err(|e| {
+            format!(
+                "invalid spreadsheet: {}",
+                zip_error(input).unwrap_or(e.to_string())
+            )
+        })
+}
+
+/// Why a ZIP that auto-detection gave up on ("cannot detect file format") failed: open it again
+/// as the format it looks like. Entry names are stored uncompressed, so a byte search finds them.
+fn zip_error(input: &[u8]) -> Option<String> {
+    let has = |name: &[u8]| input.windows(name.len()).any(|w| w == name);
+    let rs = || Cursor::new(input);
+    if has(b"application/vnd.oasis.opendocument.spreadsheet") {
+        calamine::open_workbook_from_rs::<calamine::Ods<_>, _>(rs())
+            .err()
+            .map(|e| e.to_string())
+    } else if has(b"xl/workbook.bin") {
+        calamine::open_workbook_from_rs::<calamine::Xlsb<_>, _>(rs())
+            .err()
+            .map(|e| e.to_string())
+    } else {
+        calamine::open_workbook_from_rs::<calamine::Xlsx<_>, _>(rs())
+            .err()
+            .map(|e| e.to_string())
+    }
 }
 
 /// Some writers (SheetJS, used by millions) end an XLS file before the last sectors its own
@@ -104,8 +139,9 @@ pub fn read(input: &[u8], o: &ReadOptions) -> Result<String> {
         Book::Sheets(s) => s.sheet_names(),
         Book::Csv(_) => vec!["Sheet1".to_string()],
     };
-    // Chart, dialog and macro sheets have no cells: they read as empty instead of failing.
-    let no_cells: Vec<String> = match &book {
+    // Chart and dialog sheets have no cells: they read as empty instead of failing. Macro sheets
+    // do have cells (their cached values), so these are only emptied when calamine can't read them.
+    let not_worksheets: Vec<String> = match &book {
         Book::Sheets(s) => s
             .sheets_metadata()
             .iter()
@@ -141,10 +177,10 @@ pub fn read(input: &[u8], o: &ReadOptions) -> Result<String> {
             out.push(b',');
         }
         let grid = match &mut book {
-            Book::Sheets(_) if no_cells.contains(name) => calamine::Range::empty(),
-            Book::Sheets(s) => s
-                .worksheet_range(name)
-                .map_err(|e| format!("sheet \"{name}\": {e}"))?,
+            Book::Sheets(s) => match s.worksheet_range(name) {
+                Err(_) if not_worksheets.contains(name) => calamine::Range::empty(),
+                r => r.map_err(|e| format!("sheet \"{name}\": {e}"))?,
+            },
             Book::Csv(b) => csv_range(b)?,
         };
         write_sheet(&mut out, name, &grid, o.header);
@@ -161,8 +197,25 @@ fn csv_range(b: &[u8]) -> Result<calamine::Range<Data>> {
         .flexible(true)
         .from_reader(b);
     let mut rows: Vec<Vec<Data>> = Vec::new();
-    for rec in r.records() {
-        let rec = rec.map_err(|e| format!("invalid CSV: {e}"))?;
+    let mut rec = csv::StringRecord::new();
+    while r
+        .read_record(&mut rec)
+        .map_err(|e| format!("invalid CSV: {e}"))?
+    {
+        // The csv crate skips blank lines; Excel keeps them as empty rows, so row numbers match.
+        // They are the line breaks a record starts with (after the "\n" of a previous "\r\n").
+        let mut i = rec.position().map_or(0, |p| p.byte() as usize);
+        if i > 0 && b[i - 1] == b'\r' && b.get(i) == Some(&b'\n') {
+            i += 1;
+        }
+        while let Some(&c @ (b'\r' | b'\n')) = b.get(i) {
+            rows.push(Vec::new());
+            i += if c == b'\r' && b.get(i + 1) == Some(&b'\n') {
+                2
+            } else {
+                1
+            };
+        }
         rows.push(
             rec.iter()
                 .map(|f| {
@@ -300,12 +353,14 @@ fn write_cell(out: &mut Vec<u8>, cell: Option<&Data>) -> bool {
         Some(Data::Float(f)) => serde_json::to_writer(&mut *out, f).expect("Vec write"),
         Some(Data::String(s)) => json_str(out, s),
         Some(Data::Bool(b)) => out.extend_from_slice(if *b { b"true" } else { b"false" }),
-        Some(Data::Error(e)) => json_str(out, &e.to_string()),
+        Some(Data::Error(e)) => json_str(out, &error_text(e)),
         Some(Data::DurationIso(s)) => match iso_duration_days(s) {
             Some(d) => serde_json::to_writer(&mut *out, &d).expect("Vec write"),
             None => json_str(out, s),
         },
-        Some(Data::DateTime(d)) if d.is_duration() => {
+        // Excel has no dates before its epoch or after 9999 (it shows ####), and calamine would clamp
+        // them to the nearest end: give the stored number, like a duration's.
+        Some(Data::DateTime(d)) if d.is_duration() || !(0.0..2_958_466.0).contains(&d.as_f64()) => {
             serde_json::to_writer(&mut *out, &d.as_f64()).expect("Vec write")
         }
         Some(Data::DateTime(d)) => {
@@ -319,7 +374,10 @@ fn write_cell(out: &mut Vec<u8>, cell: Option<&Data>) -> bool {
         Some(Data::DateTimeIso(s)) => {
             // ODS dates have no zone: read them as UTC, like every other date here.
             let zoned = s.ends_with('Z') || s.rfind(['+', '-']).is_some_and(|i| i > 10);
-            if s.contains('T') && !zoned {
+            if s.as_bytes().get(2) == Some(&b':') {
+                // A time of day ("10:10:10"): on day 0, as XLSX times read (1900-01-00).
+                json_str(out, &format!("1899-12-31T{s}Z"));
+            } else if s.contains('T') && !zoned {
                 json_str(out, &format!("{s}Z"));
             } else {
                 json_str(out, s);
@@ -330,12 +388,21 @@ fn write_cell(out: &mut Vec<u8>, cell: Option<&Data>) -> bool {
     false
 }
 
+/// The error as Excel shows it. calamine 0.39 prints `#GETTING_DATA` as "#DATA!".
+fn error_text(e: &calamine::CellErrorType) -> String {
+    match e {
+        calamine::CellErrorType::GettingData => "#GETTING_DATA".into(),
+        e => e.to_string(),
+    }
+}
+
 /// ODS durations ("PT10H10M10S", "P1DT2H") as days, like XLS/XLSX durations.
 fn iso_duration_days(s: &str) -> Option<f64> {
     let (neg, s) = s.strip_prefix('-').map_or((false, s), |r| (true, r));
     let s = s.strip_prefix('P')?;
     let (date, time) = s.split_once('T').unwrap_or((s, ""));
-    let mut days = 0.0;
+    // Summed in seconds and divided once: adding hours/24 + minutes/1440 + … drifts in the last bit.
+    let mut secs = 0.0;
     let mut take = |part: &str, units: &[(char, f64)]| -> Option<()> {
         let mut num = String::new();
         for ch in part.chars() {
@@ -343,17 +410,15 @@ fn iso_duration_days(s: &str) -> Option<f64> {
                 num.push(ch);
             } else {
                 let (_, scale) = units.iter().find(|(u, _)| *u == ch)?;
-                days += num.parse::<f64>().ok()? * scale;
+                secs += num.parse::<f64>().ok()? * scale;
                 num.clear();
             }
         }
         num.is_empty().then_some(())
     };
-    take(date, &[('D', 1.0), ('W', 7.0)])?;
-    take(
-        time,
-        &[('H', 1.0 / 24.0), ('M', 1.0 / 1440.0), ('S', 1.0 / 86400.0)],
-    )?;
+    take(date, &[('D', 86400.0), ('W', 604800.0)])?;
+    take(time, &[('H', 3600.0), ('M', 60.0), ('S', 1.0)])?;
+    let days = secs / 86400.0;
     Some(if neg { -days } else { days })
 }
 
@@ -363,7 +428,7 @@ fn cell_text(d: &Data) -> String {
         Data::Float(f) => f.to_string(),
         Data::Int(i) => i.to_string(),
         Data::Bool(b) => b.to_string(),
-        Data::Error(e) => e.to_string(),
+        Data::Error(e) => error_text(e),
         Data::DateTime(d) => d.as_f64().to_string(),
         Data::Empty => String::new(),
     }
@@ -529,6 +594,7 @@ mod tests {
         assert_eq!(iso_duration_days("PT12H"), Some(0.5));
         assert_eq!(iso_duration_days("P1DT6H"), Some(1.25));
         assert_eq!(iso_duration_days("-PT36H"), Some(-1.5));
+        assert_eq!(iso_duration_days("PT10H10M10S"), Some(36610.0 / 86400.0));
         assert_eq!(iso_duration_days("P1Y"), None); // months/years have no fixed length
         assert_eq!(iso_duration_days("10H"), None);
     }

@@ -119,6 +119,8 @@ test('CSV: read (string or bytes) with numbers detected; write with quoting', as
   // Whole numbers too big to hold exactly stay text.
   assert.deepEqual(await readSheet('9007199254740991,9007199254740993,1e300'), [[9007199254740991, '9007199254740993', 1e300]]);
   assert.deepEqual(await readSheet(new TextEncoder().encode(csv)), rows);
+  // Blank lines stay as empty rows, so row numbers match Excel's (LF, CRLF and CR line ends).
+  assert.deepEqual(await readSheet('\na,b\n\n"x\n\ny",1\r\n\r\nz\r\rq\n\n'), [[null, null], ['a', 'b'], [null, null], ['x\n\ny', 1], [null, null], ['z', null], [null, null], ['q', null]]);
   assert.equal(writeCsv([['a,b', 1, null, true, utc(2020, 0, 1)], ['x"y']]), '"a,b",1,,true,2020-01-01T00:00:00.000Z\n"x""y"\n');
   assert.deepEqual(await readSheet(writeCsv(rows.slice(0, 2))), [['name', 'qty', 'code'], ['Doe, Jane', 3, '007']]);
 });
