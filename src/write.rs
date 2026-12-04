@@ -1,6 +1,6 @@
 //! XLSX writing. Input is JSON from lib/api.js:
 //! `[{ name, rows: Cell[][], columns?: [{ width?, format? }], header?: bool }]` where a cell is
-//! null, a string, number or boolean, `{ date: epochMs }`, `{ formula: "=…" }`, or
+//! null, a string, number or boolean, `{ date: epochMs }`, `{ formula: "=…", result? }`, or
 //! `{ value, format?, bold? }` (value being any of the others).
 
 use super::Result;
@@ -158,13 +158,18 @@ fn cell(
         }
         Value::Object(o) if o.contains_key("formula") => {
             let f = o["formula"].as_str().ok_or("formula must be a string")?;
-            ws.write_formula_with_format(
-                r,
-                c,
-                Formula::new(f),
-                formats.get(col_fmt.unwrap_or(""), bold),
-            )
-            .map_err(e)?;
+            // The cached result readers see until Excel recalculates (0 without one).
+            let f = match o.get("result") {
+                None | Some(Value::Null) => Formula::new(f),
+                Some(Value::Bool(b)) => {
+                    Formula::new(f).set_result(if *b { "TRUE" } else { "FALSE" })
+                }
+                Some(Value::Number(n)) => Formula::new(f).set_result(n.to_string()),
+                Some(Value::String(s)) => Formula::new(f).set_result(s),
+                Some(_) => return Err("formula result must be a string, number or boolean".into()),
+            };
+            ws.write_formula_with_format(r, c, f, formats.get(col_fmt.unwrap_or(""), bold))
+                .map_err(e)?;
         }
         Value::Object(_) => return Err("cell objects need `value`, `date` or `formula`".into()),
         Value::Array(_) => return Err("a cell can't be an array".into()),

@@ -65,10 +65,15 @@ test('files exceljs must not choke on: odd defined names, many columns, an empty
 test('files that fail with a clear error', () => {
   // No workbook.xml, no _rels/.rels: just one sheet part. Nothing says what the sheets are.
   assert.throws(() => readSync(fx('missing-bits.xlsx')), /invalid spreadsheet: .*_rels\/\.rels/);
-  // LibreOffice writes `<dimension ref="1:4"/>` (rows only). calamine 0.39 rejects it.
-  assert.throws(() => readSync(fx('test-issue-176.xlsx')), /Range is missing the expected column component/);
-  // `<sheet state="show">` isn't a value the spec allows ("visible"); exceljs ignores it, calamine 0.39 rejects the file.
-  assert.throws(() => readSync(fx('test-row-styles.xlsx')), /Unrecognized sheet:state: show/);
+});
+
+test('files calamine 0.39 rejected: whole-row dimension (issue 176), sheet state "show"', () => {
+  // `<dimension ref="1:4"/>` (rows only): the dimension is just a hint, so it's ignored.
+  assert.deepEqual(readSync(fx('test-issue-176.xlsx')).map((s) => [s.name, s.rows]), [['Sheet', [['Name', 'Rating'], ['First', null], ['Second', null], ['Third', 2]]]]);
+  // `<sheet state="show">` isn't a value the spec allows ("visible"): read as visible, like exceljs.
+  const rows = readSheetSync(fx('test-row-styles.xlsx'));
+  assert.equal(rows.length, 38);
+  assert.equal(rows[0][0], 'asdf');
 });
 
 test('CSV: text that looks like a date stays text (issue 991); UTF-8 round trip (issue 995)', () => {

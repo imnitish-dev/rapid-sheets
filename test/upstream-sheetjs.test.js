@@ -64,6 +64,15 @@ test('RK numbers, mixed scripts, phonetic text, conditional General formats', ()
     assert.deepEqual(readSheetSync(fx(f)), [['English', 'Hello', 'World'], ['Hebrew', 'שלום', 'עולם'], [null, null, null], [1337, 13.37, 1337]], f);
   }
   for (const f of ['phonetic_text.xlsx', 'phonetic_text.xls']) assert.deepEqual(readSheetSync(fx(f)), [['漢字'], ['漢字withColor']], f);
-  // "[Red][<-25]General;[Blue][>25]General;…": numbers, not dates.
-  assert.deepEqual(readSheetSync(fx('NumberFormatCondition.xls'))[0], [50, 50, 50, 50]);
+  // "[Red][<-25]General;[Blue][>25]General;…": numbers, not dates. Also in BIFF5, where the format
+  // string has a 1-byte length (calamine 0.39 dropped its first "[" and saw "d" in "Red" as a day).
+  for (const f of ['NumberFormatCondition.xls', 'biff5/NumberFormatCondition.xls']) {
+    assert.deepEqual(readSheetSync(fx(f)).slice(0, 3), [[50, 50, 50, 50], [26, 26, 51, 51], [25, 25, 49, 49]], f);
+  }
+});
+
+test('XLSB whose workbook part is not at xl/workbook.bin (found from _rels/.rels)', () => {
+  const book = readSync(fx('wtf_path.xlsb'));
+  assert.deepEqual(book.map((s) => s.name), ['SheetJS', 'Hidden']);
+  assert.deepEqual(book[0].rows.slice(0, 2), [[1, 2, 3, null], [true, false, null, 'sheetjs']]);
 });

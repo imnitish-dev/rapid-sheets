@@ -16,6 +16,8 @@ wasm = ["dep:wasm-bindgen"]
 # Reading: XLSX/XLSM/XLSB/XLS/ODS. Writing: XLSX. Both pure Rust (MIT / MIT OR Apache-2.0), so WASM gets them too.
 calamine = "0.39"
 csv = "1.4.0"
+# Non-UTF-8 CSV (UTF-16, Windows-1252). Already in the build through calamine.
+encoding_rs = "0.8.35"
 napi = { version = "3", default-features = false, features = ["napi4"], optional = true }
 napi-derive = { version = "3", optional = true }
 rust_xlsxwriter = { version = "0.105", features = ["ryu"] }
@@ -35,3 +37,7 @@ lto = true
 codegen-units = 1
 opt-level = 3
 strip = "symbols"
+
+# calamine 0.39.0 with reading fixes not yet upstream: see vendor/calamine/PATCHES.md.
+[patch.crates-io]
+calamine = { path = "vendor/calamine" }

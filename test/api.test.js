@@ -56,6 +56,14 @@ test('chart sheets read as empty; Excel errors read as their text', async () => 
   assert.deepEqual((await readSheet(fixture('calamine/errors.xlsx'))).flat(), ['#DIV/0!', '#NAME?', '#VALUE!', '#NULL!', '#REF!', '#NUM!', '#N/A']);
 });
 
+test('XLS text: old codepage ids; formula strings longer than one record', () => {
+  // A BIFF5 file whose CodePage record is 32769 (Windows-1252 in BIFF2/BIFF3), and one whose A1
+  // formula string goes on in a Continue record (calamine 0.39 cut both short or failed).
+  assert.deepEqual(readSheetSync(fixture('codepage_32769.xls')), [['café']]);
+  const long = readSheetSync(fixture('long_formula_string.xls'))[0][0];
+  assert.equal(long, Array.from({ length: 8300 }, (_, i) => String.fromCharCode(97 + (i % 26))).join(''));
+});
+
 test('header: rows as objects keyed by the first row, empty cells left out', async () => {
   const rows = await readSheet(fixture('sheetjs.xlsx'), 'People', { header: true });
   assert.deepEqual(rows[0], { Name: 'Ann', Age: 31, Joined: utc(2020, 0, 15), Active: true, Score: 9.5 });
@@ -81,7 +89,8 @@ test('write → read round trip: values, dates, formulas, formats, objects as ro
       rows: [
         ['text', 'num', 'when', 'flag', 'formula', 'styled'],
         ['a', 1.5, utc(2024, 1, 29), true, { formula: '=B2*2' }, { value: 0.25, format: '0%', bold: true }],
-        [null, -7, utc(2024, 1, 29, 13, 45, 10), false, null, { value: utc(2001, 0, 1) }],
+        [null, -7, utc(2024, 1, 29, 13, 45, 10), false, { formula: '=B3*2', result: -14 }, { value: utc(2001, 0, 1) }],
+        [{ formula: '="x"&"y"', result: 'xy' }, { formula: '=1>2', result: false }, { formula: '=1', result: null }],
       ],
       columns: [{ width: 20 }, { format: '0.00' }],
       header: true,
@@ -92,8 +101,9 @@ test('write → read round trip: values, dates, formulas, formats, objects as ro
   const [data, objects] = await read(file);
   assert.deepEqual(data.rows, [
     ['text', 'num', 'when', 'flag', 'formula', 'styled'],
-    ['a', 1.5, utc(2024, 1, 29), true, 0, 0.25], // formulas: no cached result until Excel recalculates
-    [null, -7, utc(2024, 1, 29, 13, 45, 10), false, null, utc(2001, 0, 1)],
+    ['a', 1.5, utc(2024, 1, 29), true, 0, 0.25], // formulas: no cached result until Excel recalculates…
+    [null, -7, utc(2024, 1, 29, 13, 45, 10), false, -14, utc(2001, 0, 1)], // …unless given one
+    ['xy', false, 0, null, null, null],
   ]);
   assert.deepEqual(objects.rows, [['id', 'name', 'extra'], [1, 'Ann', null], [2, 'Bob', 'x']]);
   assert.deepEqual(readSheetSync(writeSync({ rows: [[1]] })), [[1]]);
@@ -123,6 +133,12 @@ test('CSV: read (string or bytes) with numbers detected; write with quoting', as
   assert.deepEqual(await readSheet('\na,b\n\n"x\n\ny",1\r\n\r\nz\r\rq\n\n'), [[null, null], ['a', 'b'], [null, null], ['x\n\ny', 1], [null, null], ['z', null], [null, null], ['q', null]]);
   assert.equal(writeCsv([['a,b', 1, null, true, utc(2020, 0, 1)], ['x"y']]), '"a,b",1,,true,2020-01-01T00:00:00.000Z\n"x""y"\n');
   assert.deepEqual(await readSheet(writeCsv(rows.slice(0, 2))), [['name', 'qty', 'code'], ['Doe, Jane', 3, '007']]);
+  // Encodings: UTF-8 with a BOM, UTF-16 with a BOM, and anything else as Windows-1252 (as Excel does).
+  const utf16 = (s, be) => new Uint8Array(Buffer.from('\ufeff' + s, 'utf16le').map((b, i, a) => (be ? a[i ^ 1] : b)));
+  for (const bytes of [new TextEncoder().encode('\ufeffcafé,1'), utf16('café,1'), utf16('café,1', true), new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x2c, 0x31])]) {
+    assert.deepEqual(await readSheet(bytes), [['café', 1]]);
+  }
+  assert.deepEqual(await readSheet(new Uint8Array([0x93, 0x80, 0x94, 0x0a])), [['“€”']]);
 });
 
 test('async and sync give the same result', async () => {

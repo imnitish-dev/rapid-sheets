@@ -146,6 +146,8 @@ test('sheet names and order in every format; sheets found by unusual part names'
   const eight = ['Sheet1', 'Sheet2', 'Sheet3', 'Sheet4', 'Sheet5', 'Sheet6', 'Sheet7', 'Sheet8'];
   for (const ext of ['ods', 'xls', 'xlsx', 'xlsb']) assert.deepEqual(sheetNames(fx(`sheet_names_order.${ext}`)), eight, ext);
   assert.deepEqual(sheetNames(fx('sheet_name_parsing.xls')), ['Sheet1']);
+  // BIFF8 text is Unicode even when the CodePage record says 1252 (it read as "T\0i\0t\0e\0l\0").
+  assert.deepEqual(range('sheet_name_parsing.xls')[0], ['Titel', 'Orginaltitel', 'År', 'Regissör', 'Ditt betyg', 'Datum', 'IMDB#']);
   assert.deepEqual(sheetNames(fx('biff5_write.xls'))[0], 'SheetJS');
   assert.equal(String(readSheetSync(fx('biff5_write.xls'), 'SheetJS')[1][3]), 'sheetjs');
   for (const f of ['case_insensitive_part_name.xlsx', 'case_insensitive_part_name.xlsb']) assert.deepEqual(range(f), [['Hello']], f);

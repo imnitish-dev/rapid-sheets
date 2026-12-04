@@ -49,7 +49,7 @@ CommonJS works too: `const { readSheet } = require('rapid-sheets')`.
 
 `read(input, options?)` → `Promise<Array<{ name, rows }>>`, every sheet. `readSheet(input, sheet = 0, options?)` → rows of one sheet, by name or 0-based index. Each has a `…Sync` twin. Native builds do the work off the main thread.
 
-`input` is a `Buffer`, `Uint8Array` or `ArrayBuffer` of an XLSX, XLSM, XLSB, XLS or ODS file, or CSV as bytes or a string. The format is detected from the contents.
+`input` is a `Buffer`, `Uint8Array` or `ArrayBuffer` of an XLSX, XLSM, XLSB, XLS or ODS file, or CSV as bytes or a string. The format is detected from the contents. CSV bytes may be UTF-8 (with or without a BOM), UTF-16 with a BOM, or otherwise Windows-1252, as Excel reads them on Western systems.
 
 | Option | Default | |
 |---|---|---|
@@ -83,7 +83,7 @@ Row 0 is the sheet's row 1 and column 0 is column A, even when the data starts f
 | `columns` | | Per column: `{ width?, format? }`. `width` is in characters; `format` is an Excel number format such as `'0.00'`, `'#,##0'`, `'0%'` or `'yyyy-mm-dd'`. |
 | `header` | `false` | Bold first row that stays visible while scrolling. |
 
-A cell is a string, number, boolean, `Date`, `null`, `{ formula: '=SUM(A1:A3)' }`, or `{ value, format?, bold? }`. Dates are written as Excel dates (`yyyy-mm-dd`, with the time when there is one). Excel calculates formulas when the file is opened; until then, reading the file back gives `0` for them.
+A cell is a string, number, boolean, `Date`, `null`, `{ formula: '=SUM(A1:A3)', result? }`, or `{ value, format?, bold? }`. Dates are written as Excel dates (`yyyy-mm-dd`, with the time when there is one). Excel calculates formulas when the file is opened; until then, reading the file back gives the formula's `result` (a string, number or boolean), or `0` without one: `{ formula: '=A1*2', result: 4 }` reads back as `4`.
 
 `writeCsv(rows)` → CSV text, quoted per RFC 4180. Dates become ISO 8601 strings.
 

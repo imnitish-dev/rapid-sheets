@@ -43,8 +43,8 @@ test('dates: 1904 system, many date and time formats, milliseconds', () => {
   assert.deepEqual(d.map((r) => r[0]), ['United States', 'Japan', 'China', 'Korea', 'Russia']);
   assert.deepEqual(d[0].slice(1, 17), Array(16).fill(jan1));
   for (const r of [1, 3, 4]) assert.deepEqual(d[r].slice(1, 5), [jan1, jan1, jan1, null], d[r][0]);
-  // China B3 is "[$-804]aaaa" (weekday name): calamine 0.39 doesn't see "aaaa" as a date token.
-  assert.deepEqual(d[2].slice(1, 5), [36892, jan1, jan1, null]);
+  // China B3 is "[$-804]aaaa": the weekday name, a date format.
+  assert.deepEqual(d[2].slice(1, 5), [jan1, jan1, jan1, null]);
   const t = sheet('time-formats');
   assert.deepEqual(t.map((r) => r[0]), ['United States', 'Japan', 'China', 'Korea']);
   // F1 is "[h]:mm:ss", a duration: days, like every duration here.
@@ -60,7 +60,7 @@ test('text: untrimmed, _xHHHH_ escapes, UTF-8, macOS Excel 2011 files, namespace
   assert.deepEqual(sheet('made-in-macos-excel-2011'), [['One', 'Two'], ['Three', 'Four']]);
   assert.deepEqual(sheet('x-escaped-characters'), [['a\r\nb\tc', '_x0041_ and _', 'line1\nline2', '_x00zz_ _x00_ x000D _x000D', 'smile \u{1F600} !', 'inl\r\nine_x0041_', 'r1\tr2', '="Café"']]);
   // read-excel-file decodes the sheet name to "Café"; calamine 0.39 keeps "Caf_x00E9_".
-  assert.deepEqual(sheetNames(fx('x-escaped-characters')), ['Caf_x00E9_']);
+  assert.deepEqual(sheetNames(fx('x-escaped-characters')), ['Café']); // `Caf_x00E9_` in the file
   assert.equal(sheet('xml-namespace')[0][0], 'Phrase');
   assert.deepEqual(sheet('large-metadata-before-sheet-data'), [['Test']]);
   const row = sheet('non-ascii-character-encoding').find((r) => r[1] === 'Песчано-гравийные породы, строительный камень' && r[2] === '"К9, Даргинский", Амурский район');

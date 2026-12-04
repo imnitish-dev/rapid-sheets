@@ -41,12 +41,9 @@ fn open(input: &[u8]) -> Result<Book> {
     let cfb = input.starts_with(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
     if !zip && !cfb {
         // Not a spreadsheet container: CSV if it's text.
-        return match std::str::from_utf8(input) {
-            Ok(_) => Ok(Book::Csv(input.to_vec())),
-            Err(_) => {
-                Err("unsupported input: expected an XLSX, XLSM, XLSB, XLS, ODS or CSV file".into())
-            }
-        };
+        return csv_text(input).map(Book::Csv).ok_or_else(|| {
+            "unsupported input: expected an XLSX, XLSM, XLSB, XLS, ODS or CSV file".into()
+        });
     }
     if cfb {
         // Open XLS directly so its real error surfaces (auto-detection only says "cannot detect").
@@ -80,6 +77,22 @@ fn open(input: &[u8]) -> Result<Book> {
                 zip_error(input).unwrap_or(e.to_string())
             )
         })
+}
+
+/// CSV bytes as UTF-8. UTF-8 (BOM or not) stays as it is and UTF-16 with a BOM is decoded. Anything
+/// else is read as Windows-1252, like Excel does on Western systems, unless it holds a NUL byte:
+/// text doesn't, binary nearly always does.
+fn csv_text(input: &[u8]) -> Option<Vec<u8>> {
+    use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
+    let decode = |e: &'static Encoding, b: &[u8]| {
+        e.decode_without_bom_handling(b).0.into_owned().into_bytes()
+    };
+    match Encoding::for_bom(input) {
+        Some((e, bom)) if e != UTF_8 => Some(decode(e, &input[bom..])),
+        _ if std::str::from_utf8(input).is_ok() => Some(input.to_vec()),
+        _ if input.contains(&0) => None,
+        _ => Some(decode(WINDOWS_1252, input)),
+    }
 }
 
 /// Why a ZIP that auto-detection gave up on ("cannot detect file format") failed: open it again
@@ -617,14 +630,26 @@ mod tests {
     }
 
     #[test]
+    fn csv_encodings() {
+        let text = |b: &[u8]| csv_text(b).map(|v| String::from_utf8(v).unwrap());
+        assert_eq!(text("café,1".as_bytes()).unwrap(), "café,1");
+        assert_eq!(text("\u{feff}a".as_bytes()).unwrap(), "\u{feff}a"); // the csv crate drops it
+        assert_eq!(text(b"\xff\xfec\0\xe9\0").unwrap(), "cé");
+        assert_eq!(text(b"\xfe\xff\0c\0\xe9").unwrap(), "cé");
+        assert_eq!(text(b"caf\xe9,\x80").unwrap(), "café,€"); // Windows-1252
+        assert_eq!(text(&[0, 159, 146, 150]), None); // binary
+    }
+
+    #[test]
     fn round_trip_through_xlsx() {
-        let file = write_xlsx(r#"[{"name":"People","rows":[["name","age","joined"],["Ann",31,{"date":946684800000}],["Bob",null,{"formula":"=1+1"}]]}]"#).unwrap();
+        let file = write_xlsx(r#"[{"name":"People","rows":[["name","age","joined"],["Ann",31,{"date":946684800000}],["Bob",null,{"formula":"=1+1"}],[{"formula":"=B2*2","result":62},{"formula":"=A2","result":"Ann"},{"formula":"=1=1","result":true}]]}]"#).unwrap();
         assert_eq!(sheet_names(&file).unwrap(), ["People"]);
         let json = read(&file, &ReadOptions::default()).unwrap();
+        // Formulas read back as their cached result: 0 until Excel recalculates, unless given one.
         assert!(
-            json.contains(r#"["Ann",31,946684800000],["Bob",null,0]"#),
+            json.contains(r#"["Ann",31,946684800000],["Bob",null,0],[62,"Ann",true]"#),
             "{json}"
-        ); // formulas read back as their cached result: 0 until Excel recalculates
+        );
         assert!(json.contains(r#""dates":[1,2]"#), "{json}");
     }
 }

@@ -45,7 +45,8 @@ export type WriteCell =
   | Date
   | null
   | undefined
-  | { formula: string }
+  /** `result`: the value readers see until Excel recalculates (otherwise `0`). */
+  | { formula: string; result?: string | number | boolean }
   | { value: string | number | boolean | Date | null; format?: string; bold?: boolean };
 
 export interface WriteSheet {
