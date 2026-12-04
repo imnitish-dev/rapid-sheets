@@ -1,6 +1,6 @@
 {
   "name": "rapid-sheets",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Read and write spreadsheets fast: XLSX, XLSM, XLSB, XLS, ODS and CSV in, XLSX and CSV out. Rust core, works in Node, Bun, browsers and edge. Faster replacement for xlsx and exceljs.",
   "license": "MIT",
   "type": "module",
