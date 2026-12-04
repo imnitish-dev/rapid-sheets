@@ -203,7 +203,11 @@ fn plain_number(f: &str) -> Option<f64> {
     {
         return None;
     }
-    f.parse::<f64>().ok().filter(|n| n.is_finite())
+    // Whole numbers past 2^53 (long IDs, card numbers) can't be held exactly: keep the text.
+    let whole = !f.contains(['.', 'e', 'E']);
+    f.parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && !(whole && n.abs() > 9_007_199_254_740_991.0))
 }
 
 fn json_str(out: &mut Vec<u8>, s: &str) {

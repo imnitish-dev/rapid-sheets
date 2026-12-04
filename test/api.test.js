@@ -98,6 +98,9 @@ test('write → read round trip: values, dates, formulas, formats, objects as ro
   assert.deepEqual(objects.rows, [['id', 'name', 'extra'], [1, 'Ann', null], [2, 'Bob', 'x']]);
   assert.deepEqual(readSheetSync(writeSync({ rows: [[1]] })), [[1]]);
   assert.deepEqual(sheetNames(writeSync([{ rows: [] }, { rows: [] }])), ['Sheet1', 'Sheet2']);
+  // Excel's phantom 1900-02-29: dates before March 1900 still round-trip.
+  const early = [utc(1900, 0, 1), utc(1900, 1, 28), utc(1900, 2, 1)];
+  assert.deepEqual(readSheetSync(writeSync({ rows: [early] })), [early]);
 });
 
 test('write: clear errors', async () => {
@@ -113,6 +116,8 @@ test('CSV: read (string or bytes) with numbers detected; write with quoting', as
   const csv = 'name,qty,code\n"Doe, Jane",3,007\n"say ""hi""",-1.5e2,\n';
   const rows = await readSheet(csv);
   assert.deepEqual(rows, [['name', 'qty', 'code'], ['Doe, Jane', 3, '007'], ['say "hi"', -150, null]]);
+  // Whole numbers too big to hold exactly stay text.
+  assert.deepEqual(await readSheet('9007199254740991,9007199254740993,1e300'), [[9007199254740991, '9007199254740993', 1e300]]);
   assert.deepEqual(await readSheet(new TextEncoder().encode(csv)), rows);
   assert.equal(writeCsv([['a,b', 1, null, true, utc(2020, 0, 1)], ['x"y']]), '"a,b",1,,true,2020-01-01T00:00:00.000Z\n"x""y"\n');
   assert.deepEqual(await readSheet(writeCsv(rows.slice(0, 2))), [['name', 'qty', 'code'], ['Doe, Jane', 3, '007']]);

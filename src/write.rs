@@ -145,7 +145,11 @@ fn cell(
             } else {
                 "yyyy-mm-dd hh:mm:ss"
             });
-            let serial = ms / DAY_MS + EXCEL_UNIX_DAYS;
+            let mut serial = ms / DAY_MS + EXCEL_UNIX_DAYS;
+            // Excel counts a 1900-02-29 that never happened, so earlier dates sit one lower.
+            if serial < 61.0 {
+                serial -= 1.0;
+            }
             if serial < 1.0 {
                 return Err("dates before 1900-01-01 can't be stored in Excel".into());
             }
